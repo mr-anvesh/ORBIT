@@ -1,0 +1,251 @@
+'use client';
+
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { getSupabaseBrowser } from '@/lib/supabase-browser';
+import TicketCard from '@/components/TicketCard';
+import TicketDetail from '@/components/TicketDetail';
+import Link from 'next/link';
+import styles from './page.module.css';
+
+export default function AdminDashboard() {
+  const [tickets, setTickets] = useState([]);
+  const [selectedTicket, setSelectedTicket] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [loading, setLoading] = useState(true);
+  const [lastUpdate, setLastUpdate] = useState(null);
+  const audioRef = useRef(null);
+
+  // Fetch tickets
+  const fetchTickets = useCallback(async () => {
+    try {
+      const params = new URLSearchParams();
+      if (statusFilter !== 'all') params.set('status', statusFilter);
+      
+      const res = await fetch(`/api/tickets?${params}`);
+      const data = await res.json();
+      setTickets(data.tickets || []);
+      setLastUpdate(new Date());
+    } catch (e) {
+      console.error('Failed to fetch tickets:', e);
+    }
+    setLoading(false);
+  }, [statusFilter]);
+
+  useEffect(() => {
+    fetchTickets();
+  }, [fetchTickets]);
+
+  // Set up Supabase Realtime subscription
+  useEffect(() => {
+    const supabase = getSupabaseBrowser();
+    if (!supabase) {
+      // No Supabase — poll instead
+      const interval = setInterval(fetchTickets, 5000);
+      return () => clearInterval(interval);
+    }
+
+    const channel = supabase
+      .channel('tickets-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'tickets' },
+        (payload) => {
+          console.log('[Realtime] Ticket change:', payload);
+          
+          if (payload.eventType === 'INSERT') {
+            setTickets(prev => [payload.new, ...prev]);
+            // Play notification sound
+            playNotification();
+          } else if (payload.eventType === 'UPDATE') {
+            setTickets(prev => prev.map(t => t.id === payload.new.id ? payload.new : t));
+            // Update selected ticket if open
+            setSelectedTicket(prev => prev?.id === payload.new.id ? payload.new : prev);
+          } else if (payload.eventType === 'DELETE') {
+            setTickets(prev => prev.filter(t => t.id !== payload.old.id));
+          }
+          
+          setLastUpdate(new Date());
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [fetchTickets]);
+
+  const playNotification = () => {
+    try {
+      // Create a simple beep using Web Audio API
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'sine';
+      gain.gain.value = 0.3;
+      osc.start();
+      gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+      osc.stop(ctx.currentTime + 0.5);
+    } catch (e) {
+      // Ignore audio errors
+    }
+  };
+
+  const handleTicketAction = (action, updatedTicket) => {
+    setTickets(prev => prev.map(t => t.id === updatedTicket.id ? updatedTicket : t));
+    setSelectedTicket(updatedTicket);
+  };
+
+  // Stats
+  const stats = {
+    total: tickets.length,
+    pending: tickets.filter(t => t.status === 'ai_analyzed').length,
+    critical: tickets.filter(t => t.ai_severity === 'critical').length,
+    dispatched: tickets.filter(t => t.status === 'dispatched').length,
+  };
+
+  const statusOptions = [
+    { value: 'all', label: 'All Tickets' },
+    { value: 'new', label: 'New' },
+    { value: 'ai_analyzed', label: 'Awaiting Review' },
+    { value: 'approved', label: 'Approved' },
+    { value: 'dispatched', label: 'Dispatched' },
+    { value: 'resolved', label: 'Resolved' },
+    { value: 'rejected', label: 'Rejected' },
+  ];
+
+  return (
+    <div className={styles.page}>
+      {/* Header */}
+      <header className={styles.header}>
+        <div className={styles.headerLeft}>
+          <Link href="/" className={styles.backLink}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M19 12H5M12 19l-7-7 7-7"/>
+            </svg>
+          </Link>
+          <div className={styles.logo}>
+            <span>🚨</span>
+            <span className={styles.logoText}>AI 911</span>
+            <span className={styles.logoDivider}>/</span>
+            <span className={styles.logoSub}>Admin Dashboard</span>
+          </div>
+        </div>
+        <div className={styles.headerRight}>
+          <div className={styles.liveIndicator}>
+            <span className={styles.liveDot} />
+            LIVE
+          </div>
+          {lastUpdate && (
+            <span className={styles.lastUpdate}>
+              Updated {lastUpdate.toLocaleTimeString()}
+            </span>
+          )}
+          <button className={styles.refreshBtn} onClick={fetchTickets} id="refresh-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <polyline points="23 4 23 10 17 10"/>
+              <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <div className={styles.content}>
+        {/* Stats Bar */}
+        <div className={styles.statsBar}>
+          <div className={styles.statCard}>
+            <span className={styles.statValue}>{stats.total}</span>
+            <span className={styles.statLabel}>Total</span>
+          </div>
+          <div className={`${styles.statCard} ${styles.statPending}`}>
+            <span className={styles.statValue}>{stats.pending}</span>
+            <span className={styles.statLabel}>Awaiting Review</span>
+          </div>
+          <div className={`${styles.statCard} ${styles.statCritical}`}>
+            <span className={styles.statValue}>{stats.critical}</span>
+            <span className={styles.statLabel}>Critical</span>
+          </div>
+          <div className={`${styles.statCard} ${styles.statDispatched}`}>
+            <span className={styles.statValue}>{stats.dispatched}</span>
+            <span className={styles.statLabel}>Dispatched</span>
+          </div>
+        </div>
+
+        {/* Filter Bar */}
+        <div className={styles.filterBar}>
+          <div className={styles.filters}>
+            {statusOptions.map(opt => (
+              <button
+                key={opt.value}
+                className={`${styles.filterBtn} ${statusFilter === opt.value ? styles.filterActive : ''}`}
+                onClick={() => setStatusFilter(opt.value)}
+              >
+                {opt.label}
+                {opt.value !== 'all' && (
+                  <span className={styles.filterCount}>
+                    {tickets.filter(t => opt.value === 'all' || t.status === opt.value).length}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Ticket List */}
+        <div className={styles.ticketList}>
+          {loading ? (
+            <div className={styles.emptyState}>
+              <div className={styles.spinner} />
+              <p>Loading tickets...</p>
+            </div>
+          ) : tickets.length === 0 ? (
+            <div className={styles.emptyState}>
+              <span style={{ fontSize: '3rem', marginBottom: '16px' }}>📭</span>
+              <h3>No tickets found</h3>
+              <p>Emergency tickets will appear here in real-time when calls come in.</p>
+              <button className={styles.demoBtn} onClick={async () => {
+                try {
+                  await fetch('/api/vapi-webhook', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      transcript: "Operator: 911, what's your emergency?\nCaller: There's been a car accident at the intersection of Main Street and 5th Avenue. Two cars collided. One person seems to be injured and unconscious. There's also some smoke coming from one of the vehicles.\nOperator: Is anyone else hurt?\nCaller: The other driver seems okay but shaken up. Please send help quickly!\nOperator: Help is on the way. Stay on the line.",
+                      caller_phone: '+1 (555) 123-4567',
+                      caller_location: { lat: 40.7128, lng: -74.0060 },
+                    }),
+                  });
+                  fetchTickets();
+                } catch (e) {
+                  console.error('Demo ticket error:', e);
+                }
+              }} id="create-demo-ticket-btn">
+                Create Demo Ticket
+              </button>
+            </div>
+          ) : (
+            <div className={styles.ticketGrid}>
+              {tickets.map(ticket => (
+                <TicketCard
+                  key={ticket.id}
+                  ticket={ticket}
+                  onClick={setSelectedTicket}
+                />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Ticket Detail Modal */}
+      {selectedTicket && (
+        <TicketDetail
+          ticket={selectedTicket}
+          onClose={() => setSelectedTicket(null)}
+          onAction={handleTicketAction}
+        />
+      )}
+    </div>
+  );
+}
