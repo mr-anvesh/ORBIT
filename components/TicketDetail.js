@@ -31,7 +31,11 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
       const res = await fetch(`/api/tickets/${ticket.id}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ notes: 'Approved by admin' }),
+        // Save the admin-edited dispatch selection alongside the approval
+        body: JSON.stringify({
+          notes: 'Approved by admin',
+          dispatch_services: dispatchServices,
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -173,15 +177,23 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
                 <path d="M5 12h14M12 5l7 7-7 7"/>
               </svg>
               Recommended Dispatch
+              {/* Editable in ai_analyzed and approved states */}
+              {(ticket.status === 'ai_analyzed' || ticket.status === 'approved') && (
+                <span style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', marginLeft: '8px', fontWeight: 400 }}>
+                  Click to toggle
+                </span>
+              )}
             </h4>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
               {['police', 'ambulance', 'fire'].map(service => {
                 const isSelected = dispatchServices.includes(service);
                 const isRecommended = (ticket.ai_recommended_dispatch || []).includes(service);
+                // Allow editing in ai_analyzed (before approval) AND approved (before dispatch)
+                const isEditable = ticket.status === 'ai_analyzed' || ticket.status === 'approved';
                 return (
                   <button
                     key={service}
-                    onClick={() => ticket.status === 'approved' && toggleService(service)}
+                    onClick={() => isEditable && toggleService(service)}
                     style={{
                       padding: '8px 16px',
                       borderRadius: 'var(--radius-md)',
@@ -190,11 +202,12 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
                       color: isSelected ? 'var(--accent-blue)' : 'var(--text-secondary)',
                       fontSize: '0.85rem',
                       fontWeight: 500,
-                      cursor: ticket.status === 'approved' ? 'pointer' : 'default',
+                      cursor: isEditable ? 'pointer' : 'default',
                       display: 'flex',
                       alignItems: 'center',
                       gap: '6px',
                       transition: 'all var(--transition-fast)',
+                      transform: isEditable && isSelected ? 'scale(1.02)' : 'scale(1)',
                     }}
                   >
                     {classificationIcons[service]} {service.charAt(0).toUpperCase() + service.slice(1)}
@@ -203,6 +216,11 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
                 );
               })}
             </div>
+            {ticket.status === 'ai_analyzed' && (
+              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>
+                Your selection will be saved when you approve.
+              </p>
+            )}
           </div>
 
           {/* Transcript */}

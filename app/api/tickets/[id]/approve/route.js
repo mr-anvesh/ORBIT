@@ -20,6 +20,8 @@ export async function POST(request, { params }) {
       status: 'approved',
       admin_notes: body.notes || 'Approved by admin',
       updated_at: new Date().toISOString(),
+      // Persist admin-edited dispatch selection if provided
+      ...(body.dispatch_services && { ai_recommended_dispatch: body.dispatch_services }),
     };
     
     if (supabase) {
