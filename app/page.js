@@ -15,14 +15,14 @@ export default function HomePage() {
         <div className={styles.headerLeft}>
           <div className={styles.logo}>
             <span className={styles.logoIcon}>🚨</span>
-            <span className={styles.logoText}>AI 911</span>
+            <span className={styles.logoText}>ORBIT</span>
           </div>
         </div>
         <nav className={styles.headerNav}>
           <Link href="/admin" className={styles.adminLink} id="admin-link">
             Admin Dashboard
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M7 17l9.2-9.2M17 17V7H7"/>
+              <path d="M7 17l9.2-9.2M17 17V7H7" />
             </svg>
           </Link>
         </nav>
@@ -35,13 +35,13 @@ export default function HomePage() {
             <span className={styles.badgeDot} />
             AI-Powered Emergency Response
           </div>
-          
+
           <h1 className={styles.title}>
             Emergency <span className={styles.titleAccent}>911</span> Dispatch
           </h1>
-          
+
           <p className={styles.subtitle}>
-            Connect instantly with our AI emergency operator. Your call is analyzed in real-time 
+            Connect instantly with our AI emergency operator. Your call is analyzed in real-time
             and dispatched to the appropriate emergency services.
           </p>
         </div>
@@ -70,7 +70,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <footer className={styles.footer}>
-        <p>AI 911 Dispatch System • Powered by VAPI, Gemini AI & Twilio</p>
+        <p>ORBIT Dispatch System • Powered by VAPI, Gemini AI & Twilio</p>
       </footer>
     </div>
   );

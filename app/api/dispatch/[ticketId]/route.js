@@ -1,5 +1,5 @@
 import { getSupabaseAdmin } from '@/lib/supabase-server';
-import { dispatchServices } from '@/lib/twilio';
+import { dispatchServices } from '@/lib/dispatch';
 import { NextResponse } from 'next/server';
 
 async function getMemoryStore() {

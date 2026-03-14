@@ -124,7 +124,7 @@
 /* Stats Bar */
 .statsBar {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: var(--space-md);
   margin-bottom: var(--space-xl);
 }
@@ -161,6 +161,31 @@
 .statPending .statValue { color: var(--status-ai-analyzed); }
 .statCritical .statValue { color: var(--severity-critical); }
 .statDispatched .statValue { color: var(--status-dispatched); }
+.statResolved .statValue { color: var(--severity-low); }
+
+/* Map Section */
+.mapSection {
+  margin-bottom: var(--space-xl);
+}
+
+.mapTitle {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: var(--space-md);
+  color: var(--text-primary);
+}
+
+.mapLegend {
+  display: flex;
+  gap: var(--space-md);
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 400;
+  color: var(--text-muted);
+}
 
 /* Filter Bar */
 .filterBar {
@@ -279,7 +304,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 100;
+  z-index: 9999;
   padding: var(--space-xl);
   animation: fade-in 0.2s ease;
 }
@@ -456,4 +481,38 @@
   :global(.modal-actions) {
     flex-wrap: wrap;
   }
+}
+
+/* Leaflet dark popup overrides */
+:global(.leaflet-popup-content-wrapper) {
+  background: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border: 1px solid var(--border-subtle) !important;
+  border-radius: var(--radius-md) !important;
+  box-shadow: var(--shadow-lg) !important;
+}
+
+:global(.leaflet-popup-tip) {
+  background: var(--bg-secondary) !important;
+  border: 1px solid var(--border-subtle) !important;
+}
+
+:global(.leaflet-popup-close-button) {
+  color: var(--text-muted) !important;
+}
+
+:global(.leaflet-control-zoom a) {
+  background: var(--bg-secondary) !important;
+  color: var(--text-primary) !important;
+  border-color: var(--border-subtle) !important;
+}
+
+:global(.leaflet-control-attribution) {
+  background: rgba(10, 10, 20, 0.7) !important;
+  color: var(--text-muted) !important;
+  font-size: 0.65rem !important;
+}
+
+:global(.leaflet-control-attribution a) {
+  color: var(--accent-blue) !important;
 }

@@ -1,7 +1,26 @@
 'use client';
 
 import { useState } from 'react';
+import dynamic from 'next/dynamic';
 import StatusBadge from './StatusBadge';
+
+// Load map without SSR (Leaflet needs window)
+const IncidentMap = dynamic(() => import('./IncidentMap'), {
+  ssr: false,
+  loading: () => (
+    <div style={{
+      height: '200px',
+      borderRadius: 'var(--radius-md)',
+      background: 'var(--bg-primary)',
+      border: '1px solid var(--border-subtle)',
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'center',
+      color: 'var(--text-muted)',
+      fontSize: '0.8rem',
+    }}>Loading map…</div>
+  ),
+});
 
 const classificationIcons = {
   police: '🚔',
@@ -18,7 +37,7 @@ const severityColors = {
 };
 
 export default function TicketDetail({ ticket, onClose, onAction }) {
-  const [loading, setLoading] = useState(null); // 'approve' | 'reject' | 'dispatch'
+  const [loading, setLoading] = useState(null);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
   const [dispatchServices, setDispatchServices] = useState(
@@ -31,7 +50,6 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
       const res = await fetch(`/api/tickets/${ticket.id}/approve`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // Save the admin-edited dispatch selection alongside the approval
         body: JSON.stringify({
           notes: 'Approved by admin',
           dispatch_services: dispatchServices,
@@ -87,6 +105,24 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
     setLoading(null);
   };
 
+  const handleResolve = async () => {
+    setLoading('resolve');
+    try {
+      const res = await fetch(`/api/tickets/${ticket.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'resolved' }),
+      });
+      const data = await res.json();
+      if (data.ticket) {
+        onAction('resolved', data.ticket);
+      }
+    } catch (e) {
+      console.error('Resolve error:', e);
+    }
+    setLoading(null);
+  };
+
   const toggleService = (service) => {
     setDispatchServices(prev => 
       prev.includes(service)
@@ -95,6 +131,8 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
     );
   };
 
+  const hasLocation = ticket.caller_location?.lat && ticket.caller_location?.lng;
+  const showMap = hasLocation && ['approved', 'dispatched', 'resolved'].includes(ticket.status);
   const severityColor = severityColors[ticket.ai_severity] || 'var(--text-muted)';
 
   return (
@@ -152,6 +190,20 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
             </div>
           </div>
 
+          {/* Location Map — visible after approval so admin can see the neighbourhood */}
+          {showMap && (
+            <div className="detail-section">
+              <h4 className="section-title">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
+                  <circle cx="12" cy="10" r="3"/>
+                </svg>
+                Incident Location
+              </h4>
+              <IncidentMap singleTicket={ticket} height="200px" />
+            </div>
+          )}
+
           {/* AI Summary */}
           <div className="detail-section">
             <h4 className="section-title">
@@ -170,14 +222,13 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
             )}
           </div>
 
-          {/* Recommended Dispatch */}
+          {/* Recommended Dispatch — editable in ai_analyzed and approved states */}
           <div className="detail-section">
             <h4 className="section-title">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                 <path d="M5 12h14M12 5l7 7-7 7"/>
               </svg>
               Recommended Dispatch
-              {/* Editable in ai_analyzed and approved states */}
               {(ticket.status === 'ai_analyzed' || ticket.status === 'approved') && (
                 <span style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', marginLeft: '8px', fontWeight: 400 }}>
                   Click to toggle
@@ -188,7 +239,6 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
               {['police', 'ambulance', 'fire'].map(service => {
                 const isSelected = dispatchServices.includes(service);
                 const isRecommended = (ticket.ai_recommended_dispatch || []).includes(service);
-                // Allow editing in ai_analyzed (before approval) AND approved (before dispatch)
                 const isEditable = ticket.status === 'ai_analyzed' || ticket.status === 'approved';
                 return (
                   <button
@@ -263,6 +313,7 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
                   {classificationIcons[log.service] || '🔹'} {log.service} → {log.number} • 
                   {log.success ? ' ✅ Success' : ` ❌ ${log.error}`}
                   {log.demo && ' (Demo)'}
+                  {log.provider === 'vapi' && ' (Vapi AI)'}
                 </div>
               ))}
             </div>
@@ -318,6 +369,12 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
               {loading === 'dispatch' ? '⏳ Dispatching...' : `🚀 Dispatch (${dispatchServices.join(', ')})`}
             </button>
           )}
+          {ticket.status === 'dispatched' && (
+            <button className="action-button approve" onClick={handleResolve} disabled={loading === 'resolve'}>
+              {loading === 'resolve' ? '⏳ Resolving...' : '✅ Resolve Ticket'}
+            </button>
+          )}
+
           <button className="action-button secondary" onClick={onClose}>
             Close
           </button>
