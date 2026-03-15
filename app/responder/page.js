@@ -102,65 +102,92 @@ export default function ResponderDutyPage() {
 
   return (
     <div className={styles.page}>
+      {/* Background Effects */}
+      <div className={styles.bgGrid} />
+      <div className={styles.bgGlow} />
+      <div className={styles.bgGlow2} />
+
       <header className={styles.header}>
         <div className={styles.logo}>🚨 ORBIT <span>/ Responder</span></div>
       </header>
 
       <main className={styles.main}>
-        <div className={styles.card}>
-          <h1 className={styles.title}>Unit Duty Status</h1>
-          <p className={styles.subtitle}>
-            Manage your status and broadcast your live location to dispatch.
-          </p>
-
-          <div className={styles.form}>
-            <div className={styles.inputGroup}>
-              <label>Unit ID</label>
-              <input
-                type="text"
-                placeholder="e.g. POLICE-101"
-                value={unitId}
-                onChange={(e) => setUnitId(e.target.value)}
-                disabled={isOnDuty}
-              />
+        <div className={styles.container}>
+          <div className={styles.card}>
+            <div className={styles.cardHeader}>
+              <h1 className={styles.title}>Duty Dashboard</h1>
+              <p className={styles.subtitle}>
+                Go on-duty to broadcast your live location to dispatch.
+              </p>
             </div>
 
-            <div className={styles.inputGroup}>
-              <label>Service Type</label>
-              <select
-                value={serviceType}
-                onChange={(e) => setServiceType(e.target.value)}
-                disabled={isOnDuty}
-              >
-                <option value="police">Police</option>
-                <option value="fire">Fire</option>
-                <option value="ambulance">Ambulance</option>
-              </select>
-            </div>
-
-            <button
-              className={`${styles.dutyBtn} ${isOnDuty ? styles.offDuty : styles.onDuty}`}
-              onClick={toggleDuty}
-            >
-              {isOnDuty ? 'End Duty / Stop Tracking' : 'Go On-Duty / Start Tracking'}
-            </button>
-
-            {error && <div className={styles.error}>{error}</div>}
-          </div>
-
-          {isOnDuty && (
-            <div className={styles.statusPanel}>
-              <div className={styles.statusLine}>
-                <span className={styles.dot} /> 
-                Live Tracking Active
+            <div className={styles.form}>
+              <div className={styles.inputGroup}>
+                <label>Unit Identifier</label>
+                <input
+                  type="text"
+                  placeholder="e.g. POLICE-101"
+                  value={unitId}
+                  onChange={(e) => setUnitId(e.target.value)}
+                  disabled={isOnDuty}
+                  className={styles.input}
+                />
               </div>
-              {location && (
-                <div className={styles.coords}>
-                  {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+
+              <div className={styles.inputGroup}>
+                <label>Emergency Service</label>
+                <div className={styles.selectWrapper}>
+                  <select
+                    value={serviceType}
+                    onChange={(e) => setServiceType(e.target.value)}
+                    disabled={isOnDuty}
+                    className={styles.select}
+                  >
+                    <option value="police">Police</option>
+                    <option value="fire">Fire</option>
+                    <option value="ambulance">Ambulance</option>
+                  </select>
                 </div>
-              )}
+              </div>
+
+              <button
+                className={`${styles.dutyBtn} ${isOnDuty ? styles.offDuty : styles.onDuty}`}
+                onClick={toggleDuty}
+              >
+                <span className={styles.btnIcon}>
+                  {isOnDuty ? '🛑' : '📡'}
+                </span>
+                <div className={styles.btnText}>
+                  <span className={styles.btnLabel}>
+                    {isOnDuty ? 'End Duty' : 'Go On-Duty'}
+                  </span>
+                  <span className={styles.btnSubLabel}>
+                    {isOnDuty ? 'Stop location tracking' : 'Start live tracking'}
+                  </span>
+                </div>
+              </button>
+
+              {error && <div className={styles.error}>{error}</div>}
             </div>
-          )}
+
+            {isOnDuty && (
+              <div className={styles.statusPanel}>
+                <div className={styles.statusLine}>
+                  <span className={styles.dot} /> 
+                  Live Tracking Active
+                </div>
+                {location && (
+                  <div className={styles.coords}>
+                    {location.lat.toFixed(5)}, {location.lng.toFixed(5)}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+          
+          <div className={styles.footerNote}>
+            Location tracking is only active while on-duty.
+          </div>
         </div>
       </main>
     </div>
