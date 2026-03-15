@@ -42,7 +42,13 @@ function createSvgIcon(color) {
   return `data:image/svg+xml;base64,${btoa(svg)}`;
 }
 
-export default function IncidentMap({ tickets = [], onTicketClick, height = '340px', singleTicket = null }) {
+export default function IncidentMap({ 
+  tickets = [], 
+  responders = [], 
+  onTicketClick, 
+  height = '340px', 
+  singleTicket = null 
+}) {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef([]);
@@ -54,11 +60,15 @@ export default function IncidentMap({ tickets = [], onTicketClick, height = '340
     let cancelled = false;
 
     async function loadLeaflet() {
-      const L = (await import('leaflet')).default;
-      await import('leaflet/dist/leaflet.css');
-      if (!cancelled) {
-        leafletModules.current = L;
-        setLeafletReady(true);
+      try {
+        const L = (await import('leaflet')).default;
+        await import('leaflet/dist/leaflet.css');
+        if (!cancelled) {
+          leafletModules.current = L;
+          setLeafletReady(true);
+        }
+      } catch (err) {
+        console.error('Failed to load Leaflet:', err);
       }
     }
 
@@ -92,12 +102,14 @@ export default function IncidentMap({ tickets = [], onTicketClick, height = '340
     setTimeout(() => map.invalidateSize(), 200);
 
     return () => {
-      map.remove();
-      mapRef.current = null;
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
     };
   }, [leafletReady]);
 
-  // Update markers whenever tickets change
+  // Update markers whenever tickets or responders change
   useEffect(() => {
     if (!mapRef.current || !leafletReady) return;
 
@@ -108,12 +120,11 @@ export default function IncidentMap({ tickets = [], onTicketClick, height = '340
     markersRef.current.forEach(m => m.remove());
     markersRef.current = [];
 
+    // 1. Render Incident Markers
     const ticketsToShow = singleTicket ? [singleTicket] : tickets;
     const locatedTickets = ticketsToShow.filter(
       t => t.caller_location && t.caller_location.lat && t.caller_location.lng
     );
-
-    if (locatedTickets.length === 0) return;
 
     locatedTickets.forEach(t => {
       const color = getMarkerColor(t);
@@ -151,6 +162,46 @@ export default function IncidentMap({ tickets = [], onTicketClick, height = '340
       markersRef.current.push(marker);
     });
 
+    // 2. Render Responder Markers
+    responders.forEach(r => {
+      if (!r.location?.lat || !r.location?.lng) return;
+
+      const responderIcons = { police: '🚓', fire: '🚒', ambulance: '🚑' };
+      const iconLabel = responderIcons[r.service_type] || '🚨';
+      
+      const responderIcon = L.divIcon({
+        className: 'responder-marker',
+        html: `<div style="
+          background: #fff;
+          border: 2px solid #3b82f6;
+          border-radius: 50%;
+          width: 32px;
+          height: 32px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          font-size: 18px;
+          box-shadow: 0 0 10px rgba(0,0,0,0.5);
+        ">${iconLabel}</div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+      });
+
+      const popup = L.popup().setContent(`
+        <div style="font-family:inherit;">
+          <div style="font-weight:700;">${r.unit_id}</div>
+          <div style="font-size:0.75rem;color:#3b82f6;">${r.service_type.toUpperCase()} UNIT</div>
+          <div style="font-size:0.75rem;opacity:0.7;">Status: ${r.status}</div>
+        </div>
+      `);
+
+      const marker = L.marker([r.location.lat, r.location.lng], { icon: responderIcon })
+        .addTo(map)
+        .bindPopup(popup);
+
+      markersRef.current.push(marker);
+    });
+
     // Fit bounds
     if (locatedTickets.length === 1) {
       map.setView(
@@ -163,7 +214,7 @@ export default function IncidentMap({ tickets = [], onTicketClick, height = '340
       );
       map.fitBounds(bounds, { padding: [30, 30] });
     }
-  }, [tickets, singleTicket, leafletReady, onTicketClick]);
+  }, [tickets, responders, singleTicket, leafletReady, onTicketClick]);
 
   return (
     <div

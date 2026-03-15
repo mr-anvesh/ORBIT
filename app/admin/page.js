@@ -28,6 +28,7 @@ const IncidentMap = dynamic(() => import('@/components/IncidentMap'), {
 
 export default function AdminDashboard() {
   const [tickets, setTickets] = useState([]);
+  const [responders, setResponders] = useState([]);
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [statusFilter, setStatusFilter] = useState('all');
   const [loading, setLoading] = useState(true);
@@ -47,30 +48,47 @@ export default function AdminDashboard() {
     } catch (e) {
       console.error('Failed to fetch tickets:', e);
     }
-    setLoading(false);
   }, [statusFilter]);
 
+  // Fetch responders
+  const fetchResponders = useCallback(async () => {
+    try {
+      const res = await fetch('/api/responders');
+      const data = await res.json();
+      setResponders((data.responders || []).filter(r => r.status !== 'off-duty'));
+    } catch (e) {
+      console.error('Failed to fetch responders:', e);
+    }
+  }, []);
+
   useEffect(() => {
-    fetchTickets();
-  }, [fetchTickets]);
+    const init = async () => {
+      setLoading(true);
+      await Promise.all([fetchTickets(), fetchResponders()]);
+      setLoading(false);
+    };
+    init();
+  }, [fetchTickets, fetchResponders]);
 
   // Set up Supabase Realtime subscription
   useEffect(() => {
     const supabase = getSupabaseBrowser();
     if (!supabase) {
       // No Supabase — poll instead
-      const interval = setInterval(fetchTickets, 5000);
+      const interval = setInterval(() => {
+        fetchTickets();
+        fetchResponders();
+      }, 5000);
       return () => clearInterval(interval);
     }
 
-    const channel = supabase
+    // Tickets channel
+    const ticketsChannel = supabase
       .channel('tickets-changes')
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'tickets' },
         (payload) => {
-          console.log('[Realtime] Ticket change:', payload);
-
           if (payload.eventType === 'INSERT') {
             setTickets(prev => [payload.new, ...prev]);
             playNotification();
@@ -80,16 +98,36 @@ export default function AdminDashboard() {
           } else if (payload.eventType === 'DELETE') {
             setTickets(prev => prev.filter(t => t.id !== payload.old.id));
           }
-
           setLastUpdate(new Date());
         }
       )
       .subscribe();
 
+    // Responders channel
+    const respondersChannel = supabase
+      .channel('responders-changes')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'responders' },
+        (payload) => {
+          if (payload.eventType === 'INSERT' || payload.eventType === 'UPDATE') {
+            setResponders(prev => {
+              const otherResponders = prev.filter(r => r.unit_id !== payload.new.unit_id);
+              if (payload.new.status === 'off-duty') return otherResponders;
+              return [...otherResponders, payload.new];
+            });
+          } else if (payload.eventType === 'DELETE') {
+            setResponders(prev => prev.filter(r => r.id !== payload.old.id));
+          }
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(ticketsChannel);
+      supabase.removeChannel(respondersChannel);
     };
-  }, [fetchTickets]);
+  }, [fetchTickets, fetchResponders]);
 
   const playNotification = () => {
     try {
@@ -119,6 +157,7 @@ export default function AdminDashboard() {
     critical: tickets.filter(t => t.ai_severity === 'critical').length,
     dispatched: tickets.filter(t => t.status === 'dispatched').length,
     resolved: tickets.filter(t => t.status === 'resolved').length,
+    onDuty: responders.length,
   };
 
   const statusOptions = [
@@ -131,8 +170,9 @@ export default function AdminDashboard() {
     { value: 'rejected', label: 'Rejected' },
   ];
 
-  // Check if any tickets have location data for the map
+  // Check if we should show the map section
   const hasLocated = tickets.some(t => t.caller_location?.lat && t.caller_location?.lng);
+  const showMap = hasLocated || responders.length > 0;
 
   return (
     <div className={styles.page}>
@@ -161,7 +201,7 @@ export default function AdminDashboard() {
               Updated {lastUpdate.toLocaleTimeString()}
             </span>
           )}
-          <button className={styles.refreshBtn} onClick={fetchTickets} id="refresh-btn">
+          <button className={styles.refreshBtn} onClick={() => { fetchTickets(); fetchResponders(); }} id="refresh-btn">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <polyline points="23 4 23 10 17 10" />
               <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
@@ -175,7 +215,7 @@ export default function AdminDashboard() {
         <div className={styles.statsBar}>
           <div className={styles.statCard}>
             <span className={styles.statValue}>{stats.total}</span>
-            <span className={styles.statLabel}>Total</span>
+            <span className={styles.statLabel}>Total Tickets</span>
           </div>
           <div className={`${styles.statCard} ${styles.statPending}`}>
             <span className={styles.statValue}>{stats.pending}</span>
@@ -186,8 +226,8 @@ export default function AdminDashboard() {
             <span className={styles.statLabel}>Critical</span>
           </div>
           <div className={`${styles.statCard} ${styles.statDispatched}`}>
-            <span className={styles.statValue}>{stats.dispatched}</span>
-            <span className={styles.statLabel}>Dispatched</span>
+            <span className={styles.statValue}>{stats.onDuty}</span>
+            <span className={styles.statLabel}>Units On-Duty</span>
           </div>
           <div className={`${styles.statCard} ${styles.statResolved}`}>
             <span className={styles.statValue}>{stats.resolved}</span>
@@ -196,7 +236,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* Live Incident Map */}
-        {hasLocated && (
+        {showMap && (
           <div className={styles.mapSection}>
             <h3 className={styles.mapTitle}>
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -205,13 +245,12 @@ export default function AdminDashboard() {
               </svg>
               Live Incident Map
               <span className={styles.mapLegend}>
-                <span style={{ color: '#ef4444' }}>● Critical</span>
-                <span style={{ color: '#f59e0b' }}>● High</span>
-                <span style={{ color: '#3b82f6' }}>● Medium/Low</span>
+                <span style={{ color: '#ef4444' }}>● Incident</span>
+                <span style={{ color: '#3b82f6' }}>● Responder Unit</span>
                 <span style={{ color: '#22c55e' }}>● Resolved</span>
               </span>
             </h3>
-            <IncidentMap tickets={tickets} onTicketClick={setSelectedTicket} height="340px" />
+            <IncidentMap tickets={tickets} responders={responders} onTicketClick={setSelectedTicket} height="340px" />
           </div>
         )}
 

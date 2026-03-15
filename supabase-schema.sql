@@ -45,3 +45,23 @@ CREATE TRIGGER tickets_updated_at
   BEFORE UPDATE ON tickets
   FOR EACH ROW
   EXECUTE FUNCTION update_updated_at();
+
+-- Create responders table
+CREATE TABLE IF NOT EXISTS responders (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  unit_id TEXT NOT NULL UNIQUE,
+  service_type TEXT CHECK (service_type IN ('police', 'ambulance', 'fire')),
+  location JSONB, -- { lat: number, lng: number }
+  status TEXT DEFAULT 'off-duty' CHECK (status IN ('off-duty', 'on-duty', 'dispatched')),
+  last_ping TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+
+-- Enable Realtime for responders table
+ALTER PUBLICATION supabase_realtime ADD TABLE responders;
+
+-- Create updated_at trigger for responders
+CREATE TRIGGER responders_updated_at
+  BEFORE UPDATE ON responders
+  FOR EACH ROW
+  EXECUTE FUNCTION update_updated_at();
