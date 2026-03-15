@@ -43,6 +43,8 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
   const [dispatchServices, setDispatchServices] = useState(
     ticket.ai_recommended_dispatch || ['police']
   );
+  const [severity, setSeverity] = useState(ticket.ai_severity || 'medium');
+
 
   const handleApprove = async () => {
     setLoading('approve');
@@ -122,6 +124,23 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
     }
     setLoading(null);
   };
+  
+  const handleSeverityChange = async (newSeverity) => {
+    setSeverity(newSeverity);
+    try {
+      await fetch(`/api/tickets/${ticket.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ai_severity: newSeverity }),
+      });
+      // Silent update on success - the local state is already changed
+    } catch (e) {
+      console.error('Severity update error:', e);
+      // Fallback if failed
+      setSeverity(ticket.ai_severity);
+    }
+  };
+
 
   const toggleService = (service) => {
     setDispatchServices(prev => 
@@ -132,8 +151,9 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
   };
 
   const hasLocation = ticket.caller_location?.lat && ticket.caller_location?.lng;
-  const showMap = hasLocation && ['approved', 'dispatched', 'resolved'].includes(ticket.status);
-  const severityColor = severityColors[ticket.ai_severity] || 'var(--text-muted)';
+  const showMap = hasLocation && ['ai_analyzed', 'approved', 'dispatched', 'resolved'].includes(ticket.status);
+  const severityColor = severityColors[severity] || 'var(--text-muted)';
+
 
   return (
     <div className="modal-overlay" onClick={(e) => e.target.className === 'modal-overlay' && onClose()}>
@@ -168,10 +188,38 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
           <div className="detail-grid">
             <div className="detail-card">
               <span className="detail-label">Severity</span>
-              <span className="detail-value" style={{ color: severityColor, fontWeight: 700, textTransform: 'uppercase' }}>
-                {ticket.ai_severity || 'N/A'}
-              </span>
+              {['ai_analyzed', 'approved'].includes(ticket.status) ? (
+                <select
+                  value={severity}
+                  onChange={(e) => handleSeverityChange(e.target.value)}
+                  className="severity-select"
+                  style={{
+                    color: severityColor,
+                    fontWeight: 700,
+                    textTransform: 'uppercase',
+                    background: 'transparent',
+                    border: '1px solid var(--border-subtle)',
+                    borderRadius: '4px',
+                    padding: '2px 4px',
+                    fontSize: '0.85rem',
+                    cursor: 'pointer',
+                    outline: 'none',
+                    width: '100%',
+                    marginTop: '4px'
+                  }}
+                >
+                  <option value="critical">CRITICAL</option>
+                  <option value="high">HIGH</option>
+                  <option value="medium">MEDIUM</option>
+                  <option value="low">LOW</option>
+                </select>
+              ) : (
+                <span className="detail-value" style={{ color: severityColor, fontWeight: 700, textTransform: 'uppercase' }}>
+                  {severity}
+                </span>
+              )}
             </div>
+
             <div className="detail-card">
               <span className="detail-label">Classification</span>
               <span className="detail-value">{ticket.ai_classification || 'Pending'}</span>
