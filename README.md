@@ -1,4 +1,4 @@
-# 🚨 AI 911 Dispatch & Drone Response System
+# 🚨 AI 911 Dispatch Response System
 
 AI-911-DISPATCH is a state-of-the-art emergency response platform that leverages Artificial Intelligence to automate and optimize the dispatching of emergency services.
 
