@@ -108,25 +108,27 @@ export default function ResponderDutyPage() {
       <div className={styles.bgGlow2} />
 
       <header className={styles.header}>
-        <div className={styles.logo}>🚨 ORBIT <span>/ Responder</span></div>
+        <div className={styles.logo}>
+          ORBIT <span className={styles.logoDivider}>/</span> <span className={styles.logoSub}>RESPONDER_UNIT</span>
+        </div>
       </header>
 
       <main className={styles.main}>
         <div className={styles.container}>
           <div className={styles.card}>
             <div className={styles.cardHeader}>
-              <h1 className={styles.title}>Duty Dashboard</h1>
+              <h1 className={styles.title}>Deployment</h1>
               <p className={styles.subtitle}>
-                Go on-duty to broadcast your live location to dispatch.
+                Initialize your live tactical status and geospatial telemetry stream.
               </p>
             </div>
 
             <div className={styles.form}>
               <div className={styles.inputGroup}>
-                <label>Unit Identifier</label>
+                <label>Unit Call Sign</label>
                 <input
                   type="text"
-                  placeholder="e.g. POLICE-101"
+                  placeholder="e.g. ALPHA-01"
                   value={unitId}
                   onChange={(e) => setUnitId(e.target.value)}
                   disabled={isOnDuty}
@@ -135,7 +137,7 @@ export default function ResponderDutyPage() {
               </div>
 
               <div className={styles.inputGroup}>
-                <label>Emergency Service</label>
+                <label>Tactical Division</label>
                 <div className={styles.selectWrapper}>
                   <select
                     value={serviceType}
@@ -143,9 +145,9 @@ export default function ResponderDutyPage() {
                     disabled={isOnDuty}
                     className={styles.select}
                   >
-                    <option value="police">Police</option>
-                    <option value="fire">Fire</option>
-                    <option value="ambulance">Ambulance</option>
+                    <option value="police">Police Dept</option>
+                    <option value="fire">Fire & Rescue</option>
+                    <option value="ambulance">Medical Services</option>
                   </select>
                 </div>
               </div>
@@ -155,14 +157,14 @@ export default function ResponderDutyPage() {
                 onClick={toggleDuty}
               >
                 <span className={styles.btnIcon}>
-                  {isOnDuty ? '🛑' : '📡'}
+                  {isOnDuty ? '⬡' : '⌬'}
                 </span>
                 <div className={styles.btnText}>
                   <span className={styles.btnLabel}>
-                    {isOnDuty ? 'End Duty' : 'Go On-Duty'}
+                    {isOnDuty ? 'Terminate Log' : 'Initiate Log'}
                   </span>
                   <span className={styles.btnSubLabel}>
-                    {isOnDuty ? 'Stop location tracking' : 'Start live tracking'}
+                    {isOnDuty ? 'Cease telemetry broadcast' : 'Broadcasting active GPS stream'}
                   </span>
                 </div>
               </button>
@@ -174,7 +176,7 @@ export default function ResponderDutyPage() {
               <div className={styles.statusPanel}>
                 <div className={styles.statusLine}>
                   <span className={styles.dot} /> 
-                  Live Tracking Active
+                  TELEMETRY_STREAM_ACTIVE
                 </div>
                 {location && (
                   <div className={styles.coords}>
@@ -186,7 +188,7 @@ export default function ResponderDutyPage() {
           </div>
           
           <div className={styles.footerNote}>
-            Location tracking is only active while on-duty.
+            Telemetry is restricted to active log sessions.
           </div>
         </div>
       </main>

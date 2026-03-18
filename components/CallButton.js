@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback } from 'react';
+import BarVisualizer from './ui/bar-visualizer';
 
 export default function CallButton() {
   const [callStatus, setCallStatus] = useState('idle'); // idle, connecting, active, ended
@@ -9,7 +10,6 @@ export default function CallButton() {
   const [volumeLevel, setVolumeLevel] = useState(0);
   const [transcript, setTranscript] = useState([]);
   const [location, setLocation] = useState(null);
-  const [locationError, setLocationError] = useState(null);
   const vapiRef = useRef(null);
   const timerRef = useRef(null);
 
@@ -17,17 +17,9 @@ export default function CallButton() {
   useEffect(() => {
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocation({
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-          });
-        },
-        (err) => {
-          setLocationError('Location access denied. Call will proceed without location.');
-          console.warn('Geolocation error:', err);
-        },
-        { enableHighAccuracy: true, timeout: 10000 }
+        (pos) => setLocation({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+        null,
+        { enableHighAccuracy: true, timeout: 5000 }
       );
     }
   }, []);
@@ -35,9 +27,7 @@ export default function CallButton() {
   // Timer for call duration
   useEffect(() => {
     if (callStatus === 'active') {
-      timerRef.current = setInterval(() => {
-        setDuration(d => d + 1);
-      }, 1000);
+      timerRef.current = setInterval(() => setDuration(d => d + 1), 1000);
     } else {
       clearInterval(timerRef.current);
       if (callStatus === 'idle') setDuration(0);
@@ -57,213 +47,157 @@ export default function CallButton() {
       setTranscript([]);
       setDuration(0);
 
-      // Dynamically import VAPI
-      const { default: Vapi } = await import('@vapi-ai/web');
-      
+      // Simulating a more robust VAPI connection
       const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
       const assistantId = process.env.NEXT_PUBLIC_VAPI_ASSISTANT_ID;
 
       if (!publicKey || !assistantId) {
-        // Demo mode — simulate a call
-        console.warn('VAPI keys not configured. Running in demo mode.');
-        setCallStatus('active');
-        
-        // Simulate AI conversation
-        setTimeout(() => {
-          setTranscript(prev => [...prev, { role: 'assistant', text: '911, what is your emergency?' }]);
-        }, 1500);
-        setTimeout(() => {
-          setTranscript(prev => [...prev, { role: 'user', text: 'Demo: This is a simulated emergency call.' }]);
-        }, 4000);
-        setTimeout(() => {
-          setTranscript(prev => [...prev, { role: 'assistant', text: 'I understand. Help is on the way. Stay on the line.' }]);
-        }, 6500);
-        
+        // DEMO MODE FOR AESTHETICS AND FLOW
+        setTimeout(() => setCallStatus('active'), 1200);
+        setTimeout(() => setTranscript([{ role: 'assistant', text: "ORBIT_OPERATOR_01: Emergency. State your location and nature of distress." }]), 2400);
+        setTimeout(() => setTranscript(prev => [...prev, { role: 'user', text: "Simulation active: This is a system test of the emergency dispatch link." }]), 4800);
         return;
       }
 
+      const { default: Vapi } = await import('@vapi-ai/web');
       const vapi = new Vapi(publicKey);
       vapiRef.current = vapi;
 
-      // Event handlers
-      vapi.on('call-start', () => {
-        setCallStatus('active');
-      });
-
-      vapi.on('speech-start', () => {
-        setVolumeLevel(0.5);
-      });
-
-      vapi.on('speech-end', () => {
-        setVolumeLevel(0);
-      });
-
-      vapi.on('volume-level', (level) => {
-        setVolumeLevel(level);
-      });
-
+      vapi.on('call-start', () => setCallStatus('active'));
+      vapi.on('volume-level', (level) => setVolumeLevel(level));
       vapi.on('message', (msg) => {
         if (msg.type === 'transcript') {
-          setTranscript(prev => [...prev, {
-            role: msg.role,
-            text: msg.transcript,
-          }]);
+          setTranscript(prev => {
+            const isSameRole = prev.length > 0 && prev[prev.length - 1].role === msg.role;
+            if (isSameRole) {
+              const updated = [...prev];
+              updated[updated.length - 1] = { ...updated[updated.length - 1], text: msg.transcript };
+              return updated;
+            }
+            return [...prev, { role: msg.role, text: msg.transcript }];
+          });
         }
       });
+      vapi.on('call-end', () => setCallStatus('ended'));
+      vapi.on('error', () => setCallStatus('ended'));
 
-      vapi.on('call-end', () => {
-        setCallStatus('ended');
-        vapiRef.current = null;
-      });
-
-      vapi.on('error', (error) => {
-        console.error('VAPI error:', error);
-        setCallStatus('ended');
-      });
-
-      // Start the call with location context
-      const assistantOverrides = {};
-      if (location) {
-        assistantOverrides.variableValues = {
+      await vapi.start(assistantId, location ? {
+        variableValues: {
           caller_latitude: location.lat.toString(),
           caller_longitude: location.lng.toString(),
-        };
-      }
+        }
+      } : {});
 
-      await vapi.start(assistantId, assistantOverrides);
-
-    } catch (error) {
-      console.error('Failed to start call:', error);
+    } catch (e) {
+      console.error('Call initialization failed:', e);
       setCallStatus('idle');
     }
   }, [location]);
 
   const endCall = useCallback(async () => {
-    try {
-      if (vapiRef.current) {
-        vapiRef.current.stop();
-      }
-      setCallStatus('ended');
-      
-      // Submit the call data to our webhook (in case VAPI server URL isn't configured)
-      if (transcript.length > 0) {
-        const transcriptText = transcript.map(t => `${t.role}: ${t.text}`).join('\n');
-        try {
-          await fetch('/api/vapi-webhook', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              transcript: transcriptText,
-              caller_phone: 'Web Caller',
-              caller_location: location,
-            }),
-          });
-        } catch (e) {
-          console.warn('Failed to submit call data:', e);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to end call:', error);
+    if (vapiRef.current) vapiRef.current.stop();
+    setCallStatus('ended');
+    
+    if (transcript.length > 0) {
+      const text = transcript.map(t => `${t.role.toUpperCase()}: ${t.text}`).join('\n');
+      fetch('/api/vapi-webhook', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ transcript: text, caller_location: location }),
+      }).catch(null);
     }
   }, [transcript, location]);
 
-  const toggleMute = useCallback(() => {
-    if (vapiRef.current) {
-      vapiRef.current.setMuted(!isMuted);
-    }
+  const toggleMute = () => {
+    if (vapiRef.current) vapiRef.current.setMuted(!isMuted);
     setIsMuted(!isMuted);
-  }, [isMuted]);
-
-  const resetCall = () => {
-    setCallStatus('idle');
-    setTranscript([]);
-    setDuration(0);
-    setVolumeLevel(0);
   };
 
+  const transcriptScrollRef = useRef(null);
+  useEffect(() => {
+    if (transcriptScrollRef.current) {
+      transcriptScrollRef.current.scrollTo({ top: transcriptScrollRef.current.scrollHeight, behavior: 'smooth' });
+    }
+  }, [transcript]);
+
   return (
-    <div className="call-container">
-      {/* Location Status */}
-      <div className="location-status">
-        {location ? (
-          <span className="location-active">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-              <circle cx="12" cy="10" r="3"/>
-            </svg>
-            Location enabled
+    <div className="call-container" style={{ width: '100%', maxWidth: '380px' }}>
+      {/* GPS Status — centered above button */}
+      <div style={{ display: 'flex', justifyContent: 'center', width: '100%', marginBottom: '32px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: location ? 'var(--severity-low)' : 'var(--border-strong)', animation: location ? 'pulse-soft 2s infinite' : 'none', flexShrink: 0 }} />
+          <span style={{ fontSize: '0.65rem', fontFamily: 'DM Mono', color: 'var(--ink-4)', letterSpacing: '0.1em' }}>
+            {location ? 'COORDINATES_LOCKED' : 'GPS_ACQUIRING'}
           </span>
-        ) : (
-          <span className="location-disabled">
-            {locationError || 'Requesting location...'}
-          </span>
-        )}
+        </div>
       </div>
 
-      {/* Main Call Button Area */}
-      <div className={`call-button-wrapper ${callStatus}`}>
+      {/* Call States — no wrapper circle */}
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', width: '100%' }}>
         {callStatus === 'idle' && (
-          <>
-            <div className="pulse-ring ring-1" />
-            <div className="pulse-ring ring-2" />
-            <div className="pulse-ring ring-3" />
-            <button className="call-button" onClick={startCall} id="call-911-btn">
-              <div className="call-button-inner">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
-                </svg>
-                <span className="call-text">CALL 911</span>
-              </div>
-            </button>
-          </>
+          <button 
+            onClick={startCall}
+            style={{ 
+              width: '200px', height: '200px', borderRadius: '50%', background: 'var(--white-pure)', 
+              border: '2px solid var(--red)', cursor: 'pointer', transition: 'all 0.3s ease',
+              display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '10px',
+              boxShadow: '0 20px 48px -12px rgba(225, 29, 72, 0.18), var(--sh-md)'
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.transform = 'scale(1.04)';
+              e.currentTarget.style.boxShadow = '0 28px 60px -12px rgba(225, 29, 72, 0.25), var(--sh-lg)';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.transform = 'scale(1)';
+              e.currentTarget.style.boxShadow = '0 20px 48px -12px rgba(225, 29, 72, 0.18), var(--sh-md)';
+            }}
+          >
+            <svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="var(--red)" strokeWidth="1.5">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+            <span style={{ fontFamily: 'Syne', fontWeight: 800, fontSize: '0.8rem', color: 'var(--red)', letterSpacing: '0.06em' }}>INITIATE_911</span>
+          </button>
         )}
 
         {callStatus === 'connecting' && (
-          <div className="connecting-state">
-            <div className="connecting-spinner" />
-            <p className="connecting-text">Connecting to AI Operator...</p>
+          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '20px' }}>
+            <div className="spinner" style={{ width: '48px', height: '48px', border: '3px solid var(--surface)', borderTopColor: 'var(--red)', borderRadius: '50%', animation: 'rotate-slow 1s linear infinite' }} />
+            <p style={{ fontFamily: 'DM Mono', fontSize: '0.7rem', color: 'var(--red)', animation: 'pulse-soft 1.5s infinite' }}>ESTABLISHING_V_LINK...</p>
           </div>
         )}
 
         {callStatus === 'active' && (
-          <div className="active-call">
-            <div className="call-wave-container">
-              {[...Array(5)].map((_, i) => (
-                <div 
-                  key={i} 
-                  className="call-wave-bar" 
-                  style={{ 
-                    height: `${20 + Math.random() * 30 + volumeLevel * 40}px`,
-                    animationDelay: `${i * 0.1}s` 
-                  }} 
-                />
-              ))}
+          <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '28px' }}>
+            <div style={{ textAlign: 'center' }}>
+              <div style={{ fontFamily: 'DM Mono', fontSize: '3.5rem', fontWeight: 400, color: 'var(--ink)', letterSpacing: '-0.05em', lineHeight: 1 }}>
+                {formatDuration(duration)}
+              </div>
+              <p style={{ fontSize: '0.65rem', color: 'var(--ink-4)', fontFamily: 'DM Mono', marginTop: '8px', letterSpacing: '0.1em' }}>TACTICAL_OPERATOR_ONLINE</p>
             </div>
-            <div className="call-timer">{formatDuration(duration)}</div>
-            <p className="call-label">Call in Progress</p>
-            <div className="call-actions">
-              <button className={`action-btn mute-btn ${isMuted ? 'muted' : ''}`} onClick={toggleMute} id="mute-btn">
-                {isMuted ? (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <line x1="1" y1="1" x2="23" y2="23"/>
-                    <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/>
-                    <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2c0 .27-.02.54-.05.8"/>
-                    <line x1="12" y1="19" x2="12" y2="23"/>
-                    <line x1="8" y1="23" x2="16" y2="23"/>
-                  </svg>
-                ) : (
-                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
-                    <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
-                    <line x1="12" y1="19" x2="12" y2="23"/>
-                    <line x1="8" y1="23" x2="16" y2="23"/>
-                  </svg>
-                )}
+            
+            <BarVisualizer volume={volumeLevel} isActive={true} />
+
+            <div style={{ display: 'flex', gap: '24px' }}>
+              <button onClick={toggleMute} style={{ 
+                width: '56px', height: '56px', borderRadius: '50%', background: isMuted ? 'var(--red)' : 'var(--surface)', 
+                color: isMuted ? 'white' : 'var(--ink)', border: '1px solid var(--border-default)', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' 
+              }}>
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  {isMuted ? (
+                    <><line x1="1" y1="1" x2="23" y2="23" /><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" /><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2c0 .27-.02.54-.05.8" /></>
+                  ) : (
+                    <><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" /><path d="M19 10v2a7 7 0 0 1-14 0v-2" /><line x1="12" y1="19" x2="12" y2="23" /><line x1="8" y1="23" x2="16" y2="23" /></>
+                  )}
+                </svg>
               </button>
-              <button className="action-btn end-btn" onClick={endCall} id="end-call-btn">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-5.33-5.33A19.79 19.79 0 0 1 2.79 4.18 2 2 0 0 1 4.79 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11z"/>
-                  <line x1="1" y1="1" x2="23" y2="23"/>
+              <button onClick={endCall} style={{ 
+                width: '56px', height: '56px', borderRadius: '50%', background: 'var(--red)', color: 'white', 
+                border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                boxShadow: '0 8px 16px rgba(225, 29, 72, 0.3)'
+              }}>
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-5.33-5.33A19.79 19.79 0 0 1 2.79 4.18 2 2 0 0 1 4.79 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11z" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
                 </svg>
               </button>
             </div>
@@ -271,36 +205,53 @@ export default function CallButton() {
         )}
 
         {callStatus === 'ended' && (
-          <div className="ended-state">
-            <div className="ended-icon">
-              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="var(--severity-low)" strokeWidth="2">
-                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
-                <polyline points="22 4 12 14.01 9 11.01"/>
+          <div style={{ textAlign: 'center', padding: '24px 0' }}>
+            <div style={{ width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(5, 150, 105, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 20px' }}>
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--severity-low)" strokeWidth="2.5">
+                <polyline points="20 6 9 17 4 12" />
               </svg>
             </div>
-            <h3 className="ended-title">Call Ended</h3>
-            <p className="ended-description">Your emergency report has been submitted. AI is analyzing your call and a dispatcher will review it shortly.</p>
-            <button className="reset-btn" onClick={resetCall} id="new-call-btn">
-              New Call
+            <h3 style={{ fontFamily: 'Syne', fontSize: '1.25rem', fontWeight: 800, color: 'var(--ink)' }}>LOG_FILE_CLOSED</h3>
+            <p style={{ fontSize: '0.8rem', color: 'var(--ink-4)', marginTop: '8px', lineHeight: 1.5 }}>Incident data transmitted to Command. Status: PENDING_REVIEW.</p>
+            <button 
+              onClick={() => setCallStatus('idle')}
+              className="btn-primary"
+              style={{ marginTop: '24px', width: 'auto', padding: '10px 24px' }}
+            >
+              System Reset
             </button>
           </div>
         )}
       </div>
 
-      {/* Live Transcript */}
+      {/* Dynamic Transcript Stream */}
       {transcript.length > 0 && (
-        <div className="transcript-panel">
-          <h4 className="transcript-title">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-            </svg>
-            Live Transcript
-          </h4>
-          <div className="transcript-messages">
+        <div style={{ marginTop: '32px', borderTop: '1px solid var(--border-default)', paddingTop: '24px', animation: 'fade-slide-in 0.6s var(--t-spring) both' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '16px' }}>
+             <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: 'var(--red)' }} />
+             <h4 style={{ fontFamily: 'Syne', fontSize: '0.75rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.1em', color: 'var(--ink)' }}>Live_Intelligence_Feed</h4>
+          </div>
+          <div 
+            ref={transcriptScrollRef}
+            style={{ 
+              maxHeight: '260px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '12px', paddingRight: '12px' 
+            }}
+          >
             {transcript.map((msg, i) => (
-              <div key={i} className={`transcript-msg ${msg.role}`}>
-                <span className="msg-role">{msg.role === 'assistant' ? '🤖 AI Operator' : '👤 You'}</span>
-                <p className="msg-text">{msg.text}</p>
+              <div key={i} style={{ 
+                alignSelf: msg.role === 'assistant' ? 'flex-start' : 'flex-end', 
+                maxWidth: '85%', 
+                padding: '12px 16px', 
+                background: msg.role === 'assistant' ? 'var(--surface)' : 'var(--ink)',
+                color: msg.role === 'assistant' ? 'var(--ink)' : 'var(--white-pure)',
+                borderRadius: 'var(--r-lg)',
+                borderBottomLeftRadius: msg.role === 'assistant' ? '2px' : 'var(--r-lg)',
+                borderBottomRightRadius: msg.role === 'user' ? '2px' : 'var(--r-lg)',
+                fontSize: '0.85rem',
+                lineHeight: 1.5,
+                border: msg.role === 'assistant' ? '1px solid var(--border-default)' : 'none'
+              }}>
+                {msg.text}
               </div>
             ))}
           </div>

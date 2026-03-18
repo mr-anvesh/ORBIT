@@ -14,11 +14,11 @@ import { useEffect, useRef, useState } from 'react';
  */
 
 const SEVERITY_COLORS = {
-  critical: '#ef4444',
-  high: '#f97316',
-  medium: '#3b82f6',
-  low: '#3b82f6',
-  resolved: '#22c55e',
+  critical: 'var(--severity-critical)',
+  high: 'var(--severity-high)',
+  medium: 'var(--severity-medium)',
+  low: 'var(--severity-low)',
+  resolved: 'var(--ink-4)',
 };
 
 function getMarkerColor(ticket) {
@@ -26,17 +26,21 @@ function getMarkerColor(ticket) {
   return SEVERITY_COLORS[ticket.ai_severity] || SEVERITY_COLORS.medium;
 }
 
-function createSvgIcon(color) {
-  const svg = `
-    <svg xmlns="http://www.w3.org/2000/svg" width="28" height="40" viewBox="0 0 28 40">
-      <defs>
-        <filter id="shadow" x="-20%" y="-10%" width="140%" height="130%">
-          <feDropShadow dx="0" dy="2" stdDeviation="2" flood-opacity="0.35"/>
-        </filter>
-      </defs>
-      <path d="M14 0C6.268 0 0 6.268 0 14c0 10.5 14 26 14 26s14-15.5 14-26C28 6.268 21.732 0 14 0z" 
-            fill="${color}" filter="url(#shadow)"/>
-      <circle cx="14" cy="14" r="6" fill="white" opacity="0.9"/>
+function createSvgIcon(color, isResponder = false) {
+  const svg = isResponder ? `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="14" fill="white" stroke="var(--ink)" stroke-width="2"/>
+      <circle cx="16" cy="16" r="6" fill="var(--ink)"/>
+      <circle cx="16" cy="16" r="10" fill="none" stroke="var(--ink)" stroke-width="1" stroke-dasharray="2,2"/>
+    </svg>
+  ` : `
+    <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32">
+      <circle cx="16" cy="16" r="12" fill="white" stroke="${color}" stroke-width="2"/>
+      <circle cx="16" cy="16" r="4" fill="${color}"/>
+      <line x1="16" y1="0" x2="16" y2="8" stroke="${color}" stroke-width="2"/>
+      <line x1="16" y1="24" x2="16" y2="32" stroke="${color}" stroke-width="2"/>
+      <line x1="0" y1="16" x2="8" y2="16" stroke="${color}" stroke-width="2"/>
+      <line x1="24" y1="16" x2="32" y2="16" stroke="${color}" stroke-width="2"/>
     </svg>
   `;
   return `data:image/svg+xml;base64,${btoa(svg)}`;
@@ -55,10 +59,9 @@ export default function IncidentMap({
   const [leafletReady, setLeafletReady] = useState(false);
   const leafletModules = useRef(null);
 
-  // Dynamically import leaflet (it uses window, so can't import at top level)
+  // Dynamically import leaflet
   useEffect(() => {
     let cancelled = false;
-
     async function loadLeaflet() {
       try {
         const L = (await import('leaflet')).default;
@@ -71,36 +74,27 @@ export default function IncidentMap({
         console.error('Failed to load Leaflet:', err);
       }
     }
-
     loadLeaflet();
     return () => { cancelled = true; };
   }, []);
 
-  // Initialise map once
+  // Initialise map
   useEffect(() => {
     if (!leafletReady || !mapContainerRef.current || mapRef.current) return;
-
     const L = leafletModules.current;
-
     const map = L.map(mapContainerRef.current, {
-      center: [39.8283, -98.5795], // center of US
+      center: [39.8283, -98.5795],
       zoom: 4,
-      zoomControl: true,
-      attributionControl: true,
+      zoomControl: false, // Custom clean zoom? Or just disabled for aesthetic
+      attributionControl: false,
     });
 
-    // Dark tile layer to match the app theme
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; <a href="https://carto.com/">CARTO</a> &copy; <a href="https://osm.org/copyright">OSM</a>',
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
       subdomains: 'abcd',
       maxZoom: 19,
     }).addTo(map);
 
     mapRef.current = map;
-
-    // Ensure tiles render correctly after container is first painted
-    setTimeout(() => map.invalidateSize(), 200);
-
     return () => {
       if (mapRef.current) {
         mapRef.current.remove();
@@ -109,14 +103,12 @@ export default function IncidentMap({
     };
   }, [leafletReady]);
 
-  // Update markers whenever tickets or responders change
+  // Update markers
   useEffect(() => {
     if (!mapRef.current || !leafletReady) return;
-
     const L = leafletModules.current;
     const map = mapRef.current;
 
-    // Clear old markers
     markersRef.current.forEach(m => m.remove());
     markersRef.current = [];
 
@@ -130,24 +122,30 @@ export default function IncidentMap({
       const color = getMarkerColor(t);
       const icon = L.icon({
         iconUrl: createSvgIcon(color),
-        iconSize: [28, 40],
-        iconAnchor: [14, 40],
-        popupAnchor: [0, -42],
+        iconSize: [32, 32],
+        iconAnchor: [16, 16],
+        popupAnchor: [0, -16],
       });
 
       const classIcons = { police: '🚔', ambulance: '🚑', fire: '🚒', multiple: '🚨' };
       const classIcon = classIcons[t.ai_classification] || '📞';
-      const sevLabel = (t.ai_severity || 'unknown').toUpperCase();
 
-      const popup = L.popup({ className: 'dark-popup' }).setContent(`
-        <div style="font-family:inherit;min-width:180px;">
-          <div style="font-weight:700;font-size:0.9rem;margin-bottom:4px;">
-            ${classIcon} ${t.ai_classification ? t.ai_classification.charAt(0).toUpperCase() + t.ai_classification.slice(1) : 'Unknown'} Emergency
+      const popup = L.popup({ className: 'custom-map-popup' }).setContent(`
+        <div style="font-family:'Syne', sans-serif; min-width:200px; padding: 4px;">
+          <div style="font-family:'DM Mono', monospace; font-size:0.6rem; color:var(--ink-4); letter-spacing:0.04em; margin-bottom:4px;">
+            LOG_REF::${t.id?.slice(0, 8).toUpperCase()}
           </div>
-          <div style="font-size:0.75rem;opacity:0.8;margin-bottom:4px;">
-            Severity: <span style="color:${color};font-weight:700;">${sevLabel}</span>
+          <div style="font-weight:800; font-size:1rem; color:var(--ink); margin-bottom:8px; display:flex; align-items:center; gap:8px;">
+            <span style="filter:grayscale(1)">${classIcon}</span>
+            ${t.ai_classification?.toUpperCase() || 'UNKNOWN'}
           </div>
-          <div style="font-size:0.75rem;opacity:0.7;">${t.ai_summary ? t.ai_summary.slice(0, 100) + (t.ai_summary.length > 100 ? '...' : '') : 'No summary'}</div>
+          <div style="font-size:0.75rem; color:var(--ink-2); line-height:1.4; margin-bottom:12px;">
+            ${t.ai_summary ? t.ai_summary.slice(0, 80) + '...' : 'TRANSMITTING...'}
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+             <span style="font-family:'DM Mono', monospace; font-size:0.65rem; font-weight:700; color:${color};">${(t.ai_severity || 'analysis').toUpperCase()}</span>
+             <span style="font-family:'DM Mono', monospace; font-size:0.6rem; color:var(--ink-4);">${t.status?.toUpperCase().slice(0, 3)}</span>
+          </div>
         </div>
       `);
 
@@ -166,53 +164,41 @@ export default function IncidentMap({
     responders.forEach(r => {
       if (!r.location?.lat || !r.location?.lng) return;
 
-      const responderIcons = { police: '🚓', fire: '🚒', ambulance: '🚑' };
-      const iconLabel = responderIcons[r.service_type] || '🚨';
-      
-      const responderIcon = L.divIcon({
-        className: 'responder-marker',
-        html: `<div style="
-          background: #fff;
-          border: 2px solid #3b82f6;
-          border-radius: 50%;
-          width: 32px;
-          height: 32px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 18px;
-          box-shadow: 0 0 10px rgba(0,0,0,0.5);
-        ">${iconLabel}</div>`,
+      const icon = L.icon({
+        iconUrl: createSvgIcon('var(--ink)', true),
         iconSize: [32, 32],
         iconAnchor: [16, 16],
+        popupAnchor: [0, -16],
       });
 
-      const popup = L.popup().setContent(`
-        <div style="font-family:inherit;">
-          <div style="font-weight:700;">${r.unit_id}</div>
-          <div style="font-size:0.75rem;color:#3b82f6;">${r.service_type.toUpperCase()} UNIT</div>
-          <div style="font-size:0.75rem;opacity:0.7;">Status: ${r.status}</div>
+      const popup = L.popup({ className: 'custom-map-popup' }).setContent(`
+        <div style="font-family:'Syne', sans-serif; min-width:160px; padding: 4px;">
+          <div style="font-family:'DM Mono', monospace; font-size:0.65rem; font-weight:800; color:var(--ink); margin-bottom:2px;">
+            UNIT::${r.unit_id?.toUpperCase()}
+          </div>
+          <div style="font-size:0.6rem; color:var(--ink-4); font-family:'DM Mono', monospace; letter-spacing:0.04em; text-transform:uppercase;">
+            DEPLOYED_${r.service_type}_UNIT
+          </div>
         </div>
       `);
 
-      const marker = L.marker([r.location.lat, r.location.lng], { icon: responderIcon })
+      const marker = L.marker([r.location.lat, r.location.lng], { icon })
         .addTo(map)
         .bindPopup(popup);
 
       markersRef.current.push(marker);
     });
 
-    // Fit bounds
     if (locatedTickets.length === 1) {
       map.setView(
         [locatedTickets[0].caller_location.lat, locatedTickets[0].caller_location.lng],
-        singleTicket ? 15 : 13
+        singleTicket ? 16 : 14
       );
     } else if (locatedTickets.length > 1) {
       const bounds = L.latLngBounds(
         locatedTickets.map(t => [t.caller_location.lat, t.caller_location.lng])
       );
-      map.fitBounds(bounds, { padding: [30, 30] });
+      map.fitBounds(bounds, { padding: [40, 40] });
     }
   }, [tickets, responders, singleTicket, leafletReady, onTicketClick]);
 
@@ -221,28 +207,30 @@ export default function IncidentMap({
       style={{
         width: '100%',
         height,
-        borderRadius: 'var(--radius-lg)',
+        borderRadius: 'var(--r-lg)',
         overflow: 'hidden',
-        border: '1px solid var(--border-subtle)',
-        background: 'var(--bg-primary)',
+        border: '1px solid var(--border-default)',
+        background: 'var(--surface)',
         position: 'relative',
       }}
     >
-      {!leafletReady && (
-        <div style={{
-          position: 'absolute',
-          inset: 0,
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: 'var(--text-muted)',
-          fontSize: '0.85rem',
-          zIndex: 5,
-        }}>
-          Loading map…
-        </div>
-      )}
       <div ref={mapContainerRef} style={{ width: '100%', height: '100%' }} />
+      <div style={{
+          position: 'absolute',
+          bottom: '12px',
+          right: '12px',
+          background: 'var(--white-pure)',
+          border: '1px solid var(--border-default)',
+          padding: '4px 8px',
+          borderRadius: 'var(--r-sm)',
+          fontFamily: 'DM Mono',
+          fontSize: '0.6rem',
+          color: 'var(--ink-4)',
+          pointerEvents: 'none',
+          zIndex: 1000
+      }}>
+          ORBIT_GEOSPATIAL_LAYER_V2
+      </div>
     </div>
   );
 }

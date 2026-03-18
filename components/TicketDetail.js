@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import StatusBadge from './StatusBadge';
 
@@ -9,16 +9,17 @@ const IncidentMap = dynamic(() => import('./IncidentMap'), {
   ssr: false,
   loading: () => (
     <div style={{
-      height: '200px',
-      borderRadius: 'var(--radius-md)',
-      background: 'var(--bg-primary)',
-      border: '1px solid var(--border-subtle)',
+      height: '240px',
+      borderRadius: 'var(--r-md)',
+      background: 'var(--surface)',
+      border: '1px solid var(--border-default)',
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      color: 'var(--text-muted)',
-      fontSize: '0.8rem',
-    }}>Loading map…</div>
+      color: 'var(--ink-4)',
+      fontFamily: 'DM Mono, monospace',
+      fontSize: '0.7rem',
+    }}>[ INITIALIZING GEOSPATIAL ENGINE... ]</div>
   ),
 });
 
@@ -44,7 +45,13 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
     ticket.ai_recommended_dispatch || ['police']
   );
   const [severity, setSeverity] = useState(ticket.ai_severity || 'medium');
+  const transcriptEndRef = useRef(null);
 
+  useEffect(() => {
+    if (transcriptEndRef.current) {
+      transcriptEndRef.current.scrollIntoView({ behavior: 'smooth' });
+    }
+  }, [ticket.transcript]);
 
   const handleApprove = async () => {
     setLoading('approve');
@@ -133,14 +140,11 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ ai_severity: newSeverity }),
       });
-      // Silent update on success - the local state is already changed
     } catch (e) {
       console.error('Severity update error:', e);
-      // Fallback if failed
       setSeverity(ticket.ai_severity);
     }
   };
-
 
   const toggleService = (service) => {
     setDispatchServices(prev => 
@@ -152,280 +156,181 @@ export default function TicketDetail({ ticket, onClose, onAction }) {
 
   const hasLocation = ticket.caller_location?.lat && ticket.caller_location?.lng;
   const showMap = hasLocation && ['ai_analyzed', 'approved', 'dispatched', 'resolved'].includes(ticket.status);
-  const severityColor = severityColors[severity] || 'var(--text-muted)';
-
+  const severityColor = severityColors[severity] || 'var(--ink-4)';
 
   return (
     <div className="modal-overlay" onClick={(e) => e.target.className === 'modal-overlay' && onClose()}>
-      <div className="modal-content">
-        {/* Header */}
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <span style={{ fontSize: '2rem' }}>{classificationIcons[ticket.ai_classification] || '📞'}</span>
-            <div>
-              <h2 style={{ fontSize: '1.2rem', fontWeight: 700, marginBottom: '4px' }}>
-                {ticket.ai_classification ? ticket.ai_classification.charAt(0).toUpperCase() + ticket.ai_classification.slice(1) : 'Pending'} Emergency
-              </h2>
-              <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                <StatusBadge status={ticket.status} />
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                  ID: {ticket.id?.slice(0, 8)}...
-                </span>
-              </div>
+      <div className="modal-content" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 340px' }}>
+        
+        {/* Main Body */}
+        <div style={{ padding: '40px', borderRight: '1px solid var(--border-default)', overflowY: 'auto', maxHeight: '90vh' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '32px' }}>
+            <div style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
+               <span style={{ fontSize: '3rem', filter: 'grayscale(0.5)' }}>{classificationIcons[ticket.ai_classification] || '📞'}</span>
+               <div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                    <span style={{ fontFamily: 'DM Mono', fontSize: '0.7rem', color: 'var(--ink)', fontWeight: 600 }}>LOG::{ticket.id?.slice(0, 8).toUpperCase()}</span>
+                    <span style={{ color: 'var(--border-strong)', fontSize: '0.7rem' }}>/</span>
+                    <span style={{ fontFamily: 'DM Mono', fontSize: '0.7rem', color: 'var(--ink-4)' }}>REV_01</span>
+                  </div>
+                  <h2 style={{ fontSize: '2.25rem', fontWeight: 800, color: 'var(--ink)', letterSpacing: '-0.02em', lineHeight: 1 }}>
+                    {ticket.ai_classification ? ticket.ai_classification.toUpperCase() : 'AWAITING'}
+                  </h2>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center', marginTop: '12px' }}>
+                    <StatusBadge status={ticket.status} />
+                    <span style={{ height: '4px', width: '4px', borderRadius: '50%', background: 'var(--border-strong)' }} />
+                    <span style={{ fontSize: '0.75rem', color: 'var(--ink-3)', fontWeight: 500 }}>EMERGENCY_DATA_FEED</span>
+                  </div>
+               </div>
             </div>
+            <button className="modal-close" onClick={onClose} style={{ padding: '10px', borderRadius: '50%', background: 'var(--surface)', transition: 'all 0.2s' }}>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
+                <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+              </svg>
+            </button>
           </div>
-          <button className="modal-close" onClick={onClose}>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <line x1="18" y1="6" x2="6" y2="18"/>
-              <line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
-        </div>
 
-        {/* Body */}
-        <div className="modal-body">
-          {/* Severity & Classification */}
-          <div className="detail-grid">
-            <div className="detail-card">
-              <span className="detail-label">Severity</span>
-              {['ai_analyzed', 'approved'].includes(ticket.status) ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '24px', marginBottom: '40px' }}>
+             <div className="detail-card" style={{ padding: '20px', background: 'var(--white-pure)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-lg)' }}>
+                <span className="data-label" style={{ marginBottom: '8px', display: 'block' }}>PRIORITY_LEVEL</span>
                 <select
                   value={severity}
                   onChange={(e) => handleSeverityChange(e.target.value)}
-                  className="severity-select"
-                  style={{
-                    color: severityColor,
-                    fontWeight: 700,
-                    textTransform: 'uppercase',
-                    background: 'transparent',
-                    border: '1px solid var(--border-subtle)',
-                    borderRadius: '4px',
-                    padding: '2px 4px',
-                    fontSize: '0.85rem',
-                    cursor: 'pointer',
-                    outline: 'none',
-                    width: '100%',
-                    marginTop: '4px'
-                  }}
+                  style={{ color: severityColor, fontWeight: 800, border: 'none', background: 'none', fontSize: '1.125rem', width: '100%', outline: 'none', appearance: 'none', cursor: 'pointer' }}
                 >
-                  <option value="critical">CRITICAL</option>
-                  <option value="high">HIGH</option>
-                  <option value="medium">MEDIUM</option>
-                  <option value="low">LOW</option>
+                  <option value="critical">CRITICAL_ALPHA</option>
+                  <option value="high">HIGH_BETA</option>
+                  <option value="medium">MEDIUM_GAMMA</option>
+                  <option value="low">LOW_DELTA</option>
                 </select>
-              ) : (
-                <span className="detail-value" style={{ color: severityColor, fontWeight: 700, textTransform: 'uppercase' }}>
-                  {severity}
-                </span>
-              )}
-            </div>
+             </div>
+             <div className="detail-card" style={{ padding: '20px', background: 'var(--white-pure)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-lg)' }}>
+                <span className="data-label" style={{ marginBottom: '8px', display: 'block' }}>INCIDENT_TYPE</span>
+                <span style={{ fontWeight: 800, color: 'var(--ink)', display: 'block', fontSize: '1.125rem' }}>{ticket.ai_classification?.toUpperCase() || 'CALIBRATING...'}</span>
+             </div>
+          </div>
 
-            <div className="detail-card">
-              <span className="detail-label">Classification</span>
-              <span className="detail-value">{ticket.ai_classification || 'Pending'}</span>
+          <div style={{ marginBottom: '40px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <h4 className="section-header" style={{ margin: 0 }}>Incident Intelligence Report</h4>
+              <span style={{ fontFamily: 'DM Mono', fontSize: '0.65rem', color: 'var(--ink-4)' }}>GEN_SEC_0{Math.floor(Math.random() * 9)}</span>
             </div>
-            <div className="detail-card">
-              <span className="detail-label">Caller</span>
-              <span className="detail-value">{ticket.caller_phone || 'Web Caller'}</span>
-            </div>
-            <div className="detail-card">
-              <span className="detail-label">Location</span>
-              <span className="detail-value" style={{ fontSize: '0.75rem' }}>
-                {ticket.caller_location 
-                  ? `${ticket.caller_location.lat?.toFixed(4)}, ${ticket.caller_location.lng?.toFixed(4)}`
-                  : 'Unknown'}
-              </span>
+            <div style={{ background: 'var(--white-pure)', padding: '32px', borderRadius: 'var(--r-xl)', border: '1px solid var(--border-default)' }}>
+              <p style={{ fontSize: '1.125rem', lineHeight: 1.6, color: 'var(--ink)', fontWeight: 450, marginBottom: '24px' }}>{ticket.ai_summary || 'Ingesting emergency signal...'}</p>
+              {ticket.ai_notes && (
+                <div style={{ borderTop: '1px solid var(--surface-2)', paddingTop: '24px' }}>
+                   <span className="data-label" style={{ display: 'block', marginBottom: '8px' }}>TACTICAL_OBSERVATIONS</span>
+                   <p style={{ fontSize: '0.95rem', color: 'var(--ink-2)', lineHeight: 1.5 }}>{ticket.ai_notes}</p>
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Location Map — visible after approval so admin can see the neighbourhood */}
-          {showMap && (
-            <div className="detail-section">
-              <h4 className="section-title">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/>
-                  <circle cx="12" cy="10" r="3"/>
-                </svg>
-                Incident Location
-              </h4>
-              <IncidentMap singleTicket={ticket} height="200px" />
-            </div>
-          )}
+          <div style={{ marginBottom: '40px' }}>
+            <h4 className="section-header">Transcript stream</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', background: 'var(--surface)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-xl)', padding: '32px', maxHeight: '440px', overflowY: 'auto', position: 'relative' }}>
+               {ticket.transcript ? ticket.transcript.split('\n').filter(l => l.trim()).map((line, i) => {
+                  const isAssistant = line.toLowerCase().startsWith('assistant:') || line.toLowerCase().startsWith('operator:');
+                  const isUser = line.toLowerCase().startsWith('user:') || line.toLowerCase().startsWith('caller:');
+                  let role = isAssistant ? 'assistant' : isUser ? 'user' : 'meta';
+                  let content = line.includes(':') ? line.split(':').slice(1).join(':').trim() : line;
 
-          {/* AI Summary */}
-          <div className="detail-section">
-            <h4 className="section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <circle cx="12" cy="12" r="10"/>
-                <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/>
-                <line x1="12" y1="17" x2="12.01" y2="17"/>
-              </svg>
-              AI Analysis
-            </h4>
-            <p style={{ fontSize: '0.9rem', lineHeight: 1.6 }}>{ticket.ai_summary || 'Analysis pending...'}</p>
-            {ticket.ai_notes && (
-              <p style={{ fontSize: '0.825rem', color: 'var(--text-secondary)', marginTop: '8px' }}>
-                <strong>Notes:</strong> {ticket.ai_notes}
-              </p>
+                  return (
+                    <div key={i} style={{ alignSelf: role === 'assistant' ? 'flex-start' : 'flex-end', maxWidth: '80%' }}>
+                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px', flexDirection: role === 'assistant' ? 'row' : 'row-reverse' }}>
+                          <span style={{ fontSize: '0.75rem', filter: 'grayscale(1)' }}>{role === 'assistant' ? '🚨' : '👤'}</span>
+                          <span className="data-label" style={{ fontSize: '0.6rem' }}>{role === 'assistant' ? 'SYSTEM_OP' : 'REMOTE_CALLER'}</span>
+                       </div>
+                       <div style={{ 
+                         padding: '14px 20px', 
+                         background: role === 'assistant' ? 'var(--white-pure)' : 'var(--ink)', 
+                         color: role === 'assistant' ? 'var(--ink)' : 'var(--white-pure)',
+                         borderRadius: 'var(--r-lg)',
+                         border: role === 'assistant' ? '1px solid var(--border-default)' : 'none',
+                         borderBottomLeftRadius: role === 'assistant' ? '2px' : 'var(--r-lg)',
+                         borderBottomRightRadius: role === 'user' ? '2px' : 'var(--r-lg)',
+                         fontSize: '0.95rem',
+                         lineHeight: 1.55,
+                         boxShadow: role === 'assistant' ? 'var(--sh-sm)' : 'none'
+                       }}>
+                         {content}
+                       </div>
+                    </div>
+                  );
+               }) : <p style={{ textAlign: 'center', padding: '60px', color: 'var(--ink-4)', fontSize: '0.7rem', fontFamily: 'DM Mono', letterSpacing: '0.05em' }}>[ LINKING BROADCAST... ]</p>}
+               <div ref={transcriptEndRef} />
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar */}
+        <div style={{ background: 'var(--surface)', padding: '40px 32px', display: 'flex', flexDirection: 'column', gap: '32px', overflowY: 'auto', maxHeight: '90vh' }}>
+          
+          <div>
+            <h4 className="section-header">Geospatial data</h4>
+            {showMap ? (
+              <div style={{ borderRadius: 'var(--r-xl)', overflow: 'hidden', border: '1px solid var(--border-default)', marginBottom: '24px', boxShadow: 'var(--sh-sm)' }}>
+                <IncidentMap singleTicket={ticket} height="260px" />
+              </div>
+            ) : (
+              <div style={{ height: '120px', background: 'var(--white-pure)', border: '1px solid var(--border-default)', borderRadius: 'var(--r-xl)', display: 'flex', alignItems: 'center', justifyCenter: 'center', padding: '24px', marginBottom: '24px' }}>
+                 <p style={{ fontSize: '0.7rem', color: 'var(--ink-4)', textAlign: 'center', width: '100%', fontFamily: 'DM Mono' }}>ORBIT_FIX_LOST</p>
+              </div>
             )}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <div><span className="data-label">TELE_FIX</span><p style={{ fontWeight: 700, fontSize: '0.95rem', fontFamily: 'DM Mono' }}>{ticket.caller_phone || 'ANONYMOUS'}</p></div>
+              <div><span className="data-label">COORDS</span><p style={{ fontWeight: 700, fontSize: '0.95rem', fontFamily: 'DM Mono' }}>{ticket.caller_location ? `${ticket.caller_location.lat.toFixed(6)}, ${ticket.caller_location.lng.toFixed(6)}` : 'NULL'}</p></div>
+            </div>
           </div>
 
-          {/* Recommended Dispatch — editable in ai_analyzed and approved states */}
-          <div className="detail-section">
-            <h4 className="section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M5 12h14M12 5l7 7-7 7"/>
-              </svg>
-              Recommended Dispatch
-              {(ticket.status === 'ai_analyzed' || ticket.status === 'approved') && (
-                <span style={{ fontSize: '0.7rem', color: 'var(--accent-cyan)', marginLeft: '8px', fontWeight: 400 }}>
-                  Click to toggle
-                </span>
-              )}
-            </h4>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+          <div>
+            <h4 className="section-header">Tactical Config</h4>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {['police', 'ambulance', 'fire'].map(service => {
                 const isSelected = dispatchServices.includes(service);
                 const isRecommended = (ticket.ai_recommended_dispatch || []).includes(service);
                 const isEditable = ticket.status === 'ai_analyzed' || ticket.status === 'approved';
                 return (
-                  <button
-                    key={service}
-                    onClick={() => isEditable && toggleService(service)}
-                    style={{
-                      padding: '8px 16px',
-                      borderRadius: 'var(--radius-md)',
-                      border: `1px solid ${isSelected ? 'var(--accent-blue)' : 'var(--border-subtle)'}`,
-                      background: isSelected ? 'rgba(59, 130, 246, 0.1)' : 'var(--bg-tertiary)',
-                      color: isSelected ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                      fontSize: '0.85rem',
-                      fontWeight: 500,
-                      cursor: isEditable ? 'pointer' : 'default',
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      transition: 'all var(--transition-fast)',
-                      transform: isEditable && isSelected ? 'scale(1.02)' : 'scale(1)',
-                    }}
-                  >
-                    {classificationIcons[service]} {service.charAt(0).toUpperCase() + service.slice(1)}
-                    {isRecommended && <span style={{ fontSize: '0.65rem', color: 'var(--accent-cyan)' }}>AI ✓</span>}
+                  <button key={service} onClick={() => isEditable && toggleService(service)} style={{
+                    padding: '16px', borderRadius: 'var(--r-lg)', border: `1px solid ${isSelected ? 'var(--ink)' : 'var(--border-default)'}`,
+                    background: isSelected ? 'var(--white-pure)' : 'transparent', color: 'var(--ink)',
+                    display: 'flex', alignItems: 'center', gap: '12px', transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)', cursor: isEditable ? 'pointer' : 'default',
+                    opacity: isEditable || isSelected ? 1 : 0.4
+                  }}>
+                    <span style={{ fontSize: '1.5rem', filter: 'grayscale(1)' }}>{classificationIcons[service]}</span>
+                    <div style={{ textAlign: 'left' }}>
+                       <p style={{ fontSize: '0.8rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '0.02em' }}>{service}</p>
+                       {isRecommended && <p style={{ fontSize: '0.6rem', color: 'var(--red)', fontWeight: 700, fontFamily: 'DM Mono' }}>AI_REC</p>}
+                    </div>
                   </button>
                 );
               })}
             </div>
+          </div>
+
+          <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {ticket.status === 'ai_analyzed' && (
-              <p style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: '6px' }}>
-                Your selection will be saved when you approve.
-              </p>
+              <>
+                <button className="btn-primary" onClick={handleApprove} disabled={loading === 'approve'}>
+                  {loading === 'approve' ? '...' : 'AUTHORIZE_DISPATCH'}
+                </button>
+                <button className="btn-danger" onClick={handleReject} disabled={loading === 'reject'}>
+                  {loading === 'reject' ? '...' : 'DISCARD_LOG'}
+                </button>
+              </>
             )}
-          </div>
-
-          {/* Transcript */}
-          <div className="detail-section">
-            <h4 className="section-title">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
-              Call Transcript
-            </h4>
-            <div style={{
-              padding: 'var(--space-md)',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-primary)',
-              border: '1px solid var(--border-subtle)',
-              maxHeight: '200px',
-              overflowY: 'auto',
-              fontSize: '0.825rem',
-              lineHeight: 1.7,
-              whiteSpace: 'pre-wrap',
-              color: 'var(--text-secondary)',
-            }}>
-              {ticket.transcript || 'No transcript available'}
-            </div>
-          </div>
-
-          {/* Dispatch Log */}
-          {ticket.dispatch_log && ticket.dispatch_log.length > 0 && (
-            <div className="detail-section">
-              <h4 className="section-title">📋 Dispatch Log</h4>
-              {ticket.dispatch_log.map((log, i) => (
-                <div key={i} style={{
-                  padding: '8px 12px',
-                  borderRadius: 'var(--radius-sm)',
-                  background: log.success ? 'rgba(34, 197, 94, 0.08)' : 'rgba(239, 68, 68, 0.08)',
-                  border: `1px solid ${log.success ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)'}`,
-                  fontSize: '0.8rem',
-                  marginBottom: '6px',
-                }}>
-                  {classificationIcons[log.service] || '🔹'} {log.service} → {log.number} • 
-                  {log.success ? ' ✅ Success' : ` ❌ ${log.error}`}
-                  {log.demo && ' (Demo)'}
-                  {log.provider === 'vapi' && ' (Vapi AI)'}
-                </div>
-              ))}
-            </div>
-          )}
-
-          {/* Admin Notes */}
-          {ticket.admin_notes && (
-            <div className="detail-section">
-              <h4 className="section-title">📝 Admin Notes</h4>
-              <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{ticket.admin_notes}</p>
-            </div>
-          )}
-
-          {/* Reject Reason Input */}
-          {showRejectInput && (
-            <div className="detail-section" style={{ animation: 'fade-in 0.2s ease' }}>
-              <textarea
-                value={rejectReason}
-                onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Reason for rejection..."
-                style={{
-                  width: '100%',
-                  padding: 'var(--space-md)',
-                  borderRadius: 'var(--radius-md)',
-                  background: 'var(--bg-primary)',
-                  border: '1px solid var(--border-default)',
-                  color: 'var(--text-primary)',
-                  fontSize: '0.85rem',
-                  resize: 'vertical',
-                  minHeight: '80px',
-                  fontFamily: 'inherit',
-                  outline: 'none',
-                }}
-              />
-            </div>
-          )}
-        </div>
-
-        {/* Actions */}
-        <div className="modal-actions">
-          {ticket.status === 'ai_analyzed' && (
-            <>
-              <button className="action-button approve" onClick={handleApprove} disabled={loading === 'approve'}>
-                {loading === 'approve' ? '⏳ Approving...' : '✅ Approve'}
+            {ticket.status === 'approved' && (
+              <button className="btn-primary" onClick={handleDispatch} disabled={loading === 'dispatch'}>
+                {loading === 'dispatch' ? '...' : 'DEPLOY_TACTICAL_UNITS'}
               </button>
-              <button className="action-button reject" onClick={handleReject} disabled={loading === 'reject'}>
-                {loading === 'reject' ? '⏳ Rejecting...' : '❌ Reject'}
+            )}
+            {ticket.status === 'dispatched' && (
+              <button className="btn-primary" onClick={handleResolve} disabled={loading === 'resolve'} style={{ background: 'var(--severity-low)' }}>
+                {loading === 'resolve' ? '...' : 'CLOSE_INCIDENT'}
               </button>
-            </>
-          )}
-          {ticket.status === 'approved' && (
-            <button className="action-button dispatch" onClick={handleDispatch} disabled={loading === 'dispatch'}>
-              {loading === 'dispatch' ? '⏳ Dispatching...' : `🚀 Dispatch (${dispatchServices.join(', ')})`}
-            </button>
-          )}
-          {ticket.status === 'dispatched' && (
-            <button className="action-button approve" onClick={handleResolve} disabled={loading === 'resolve'}>
-              {loading === 'resolve' ? '⏳ Resolving...' : '✅ Resolve Ticket'}
-            </button>
-          )}
-
-          <button className="action-button secondary" onClick={onClose}>
-            Close
-          </button>
+            )}
+            <button className="btn-secondary" onClick={onClose}>EXIT_INTERFACE</button>
+          </div>
         </div>
       </div>
     </div>

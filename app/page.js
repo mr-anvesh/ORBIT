@@ -5,72 +5,71 @@ import styles from './page.module.css';
 export default function HomePage() {
   return (
     <div className={styles.page}>
-      {/* Background Effects */}
-      <div className={styles.bgGrid} />
-      <div className={styles.bgGlow} />
-      <div className={styles.bgGlow2} />
+      {/* Grain overlay */}
+      <div className={styles.grain} aria-hidden="true" />
 
       {/* Header */}
       <header className={styles.header}>
-        <div className={styles.headerLeft}>
-          <div className={styles.logo}>
-            <span className={styles.logoIcon}>🚨</span>
-            <span className={styles.logoText}>ORBIT</span>
-          </div>
+        <div className={styles.logo}>
+          ORBIT <span className={styles.logoDivider}>/</span> <span className={styles.logoSub}>EMERGENCY_DISPATCH</span>
         </div>
         <nav className={styles.headerNav}>
           <Link href="/admin" className={styles.adminLink} id="admin-link">
-            Admin Dashboard
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            Admin Console
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5">
               <path d="M7 17l9.2-9.2M17 17V7H7" />
             </svg>
           </Link>
         </nav>
       </header>
 
-      {/* Main Content */}
+      {/* Main – two-column asymmetric */}
       <main className={styles.main}>
-        <div className={styles.heroSection}>
+        {/* Left: Hero copy */}
+        <div className={styles.heroCol}>
           <div className={styles.badge}>
             <span className={styles.badgeDot} />
-            AI-Powered Emergency Response
+            <span>AI-Powered · Real-Time Dispatch</span>
           </div>
 
           <h1 className={styles.title}>
-            Emergency <span className={styles.titleAccent}>911</span> Dispatch
+            Emergency<br />
+            <span className={styles.titleNum}>911</span><br />
+            Dispatch
           </h1>
 
+          <div className={styles.rule} />
+
           <p className={styles.subtitle}>
-            Connect instantly with our AI emergency operator. Your call is analyzed in real-time
-            and dispatched to the appropriate emergency services.
+            Speak naturally — our AI operator captures every detail, classifies severity, and routes the right services instantly.
           </p>
+
+          {/* Feature list */}
+          <ul className={styles.featureList}>
+            {[
+              { icon: '🎙️', label: 'Voice AI analysis' },
+              { icon: '🧠', label: 'Gemini AI classification' },
+              { icon: '🚑', label: 'Instant multi-service dispatch' },
+            ].map(f => (
+              <li key={f.label} className={styles.featureItem}>
+                <span className={styles.featureIcon}>{f.icon}</span>
+                <span>{f.label}</span>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        <CallButton />
-
-        {/* Info Cards */}
-        <div className={styles.infoGrid}>
-          <div className={styles.infoCard}>
-            <div className={styles.infoIcon}>🎙️</div>
-            <h3>Voice AI Operator</h3>
-            <p>Speak naturally — our AI understands your emergency and asks the right questions.</p>
-          </div>
-          <div className={styles.infoCard}>
-            <div className={styles.infoIcon}>🧠</div>
-            <h3>Gemini AI Analysis</h3>
-            <p>Advanced AI classifies the emergency severity and recommends appropriate services.</p>
-          </div>
-          <div className={styles.infoCard}>
-            <div className={styles.infoIcon}>🚑</div>
-            <h3>Instant Dispatch</h3>
-            <p>Police, ambulance, or fire services are dispatched after admin approval.</p>
-          </div>
+        {/* Right: Call button */}
+        <div className={styles.callCol}>
+          <CallButton />
         </div>
       </main>
 
       {/* Footer */}
       <footer className={styles.footer}>
-        <p>ORBIT Dispatch System • Powered by VAPI, Gemini AI & Twilio</p>
+        <span>ORBIT Dispatch System</span>
+        <span className={styles.footerDot}>·</span>
+        <span>Made with ❤️ by <a href="https://github.com/mr-anvesh" target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'underline' }}>github.com/mr-anvesh</a></span>
       </footer>
     </div>
   );
