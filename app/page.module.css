@@ -5,7 +5,6 @@
   display: flex;
   flex-direction: column;
   position: relative;
-  overflow: hidden;
 }
 
 /* Dot Grid Pattern */
@@ -111,7 +110,7 @@
 /* ─── Main: Asymmetric Two-Column ────────────────────────── */
 .main {
   position: relative;
-  z-index: 1;
+  z-index: 20;
   flex: 1;
   display: grid;
   grid-template-columns: 1fr 520px;
@@ -233,6 +232,7 @@
   background: 
     radial-gradient(circle at 70% 30%, rgba(225,29,72,0.04) 0%, transparent 60%),
     radial-gradient(circle at 30% 70%, rgba(225,29,72,0.02) 0%, transparent 60%);
+  pointer-events: none;
 }
 
 /* ─── Footer ─────────────────────────────────────────────── */

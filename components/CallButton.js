@@ -12,6 +12,7 @@ export default function CallButton() {
   const [location, setLocation] = useState(null);
   const vapiRef = useRef(null);
   const timerRef = useRef(null);
+  const hasSavedRef = useRef(false);
 
   // Request location on mount
   useEffect(() => {
@@ -24,6 +25,20 @@ export default function CallButton() {
     }
   }, []);
 
+  // Cleanup on unmount
+  useEffect(() => {
+    return () => {
+      if (vapiRef.current) {
+        try {
+          vapiRef.current.stop();
+        } catch (e) {
+          // Ignore krisp/wasm disposal errors on unmount
+        }
+      }
+      clearInterval(timerRef.current);
+    };
+  }, []);
+
   // Timer for call duration
   useEffect(() => {
     if (callStatus === 'active') {
@@ -32,7 +47,6 @@ export default function CallButton() {
       clearInterval(timerRef.current);
       if (callStatus === 'idle') setDuration(0);
     }
-    return () => clearInterval(timerRef.current);
   }, [callStatus]);
 
   const formatDuration = (seconds) => {
@@ -46,6 +60,7 @@ export default function CallButton() {
       setCallStatus('connecting');
       setTranscript([]);
       setDuration(0);
+      hasSavedRef.current = false;
 
       // Simulating a more robust VAPI connection
       const publicKey = process.env.NEXT_PUBLIC_VAPI_PUBLIC_KEY;
@@ -78,8 +93,11 @@ export default function CallButton() {
           });
         }
       });
-      vapi.on('call-end', () => setCallStatus('ended'));
-      vapi.on('error', () => setCallStatus('ended'));
+      vapi.on('call-end', () => endCall());
+      vapi.on('error', (e) => {
+        console.error('Vapi terminal error:', e);
+        endCall();
+      });
 
       await vapi.start(assistantId, location ? {
         variableValues: {
@@ -94,19 +112,30 @@ export default function CallButton() {
     }
   }, [location]);
 
-  const endCall = useCallback(async () => {
-    if (vapiRef.current) vapiRef.current.stop();
-    setCallStatus('ended');
-    
-    if (transcript.length > 0) {
+  // Handle saving transcript when call ends
+  useEffect(() => {
+    if (callStatus === 'ended' && transcript.length > 0 && !hasSavedRef.current) {
+      hasSavedRef.current = true;
       const text = transcript.map(t => `${t.role.toUpperCase()}: ${t.text}`).join('\n');
       fetch('/api/vapi-webhook', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ transcript: text, caller_location: location }),
-      }).catch(null);
+      }).catch(err => console.error('Webhook failed:', err));
     }
-  }, [transcript, location]);
+  }, [callStatus, transcript, location]);
+
+  const endCall = useCallback(() => {
+    try {
+      if (vapiRef.current) {
+        vapiRef.current.stop();
+        vapiRef.current = null;
+      }
+    } catch (e) {
+      console.warn('Call termination notice:', e);
+    }
+    setCallStatus('ended');
+  }, []);
 
   const toggleMute = () => {
     if (vapiRef.current) vapiRef.current.setMuted(!isMuted);
