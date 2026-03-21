@@ -42,7 +42,7 @@ ORBIT connects voice-call intake, AI analysis, dispatcher review, and responder 
 
    ```bash
    git clone <repository-url>
-   cd ORBIT
+   cd <cloned-directory>
    npm install
    ```
 
@@ -71,7 +71,7 @@ ORBIT connects voice-call intake, AI analysis, dispatcher review, and responder 
 
 3. **Initialize database schema**
 
-   Run `/home/runner/work/ORBIT/ORBIT/supabase-schema.sql` in your Supabase SQL editor.
+   Run the SQL statements in `supabase-schema.sql` in your Supabase SQL editor.
 
 4. **Run locally**
 
@@ -83,8 +83,8 @@ ORBIT connects voice-call intake, AI analysis, dispatcher review, and responder 
 
 ## Project Documentation
 
-- `/home/runner/work/ORBIT/ORBIT/ARCHITECTURE.md` — architecture diagrams, flows, and schema.
-- `/home/runner/work/ORBIT/ORBIT/API_REFERENCE.md` — endpoint-by-endpoint API documentation.
+- `ARCHITECTURE.md` — architecture diagrams, flows, and schema.
+- `API_REFERENCE.md` — endpoint-by-endpoint API documentation.
 
 ## Scripts
 
